@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ebook Manager</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="sidebar">
+        <h2>Library</h2>
+        <div id="topic-list">
+            <button class="filter-btn active" data-topic="All">All Books</button>
+            <!-- Topics will be injected here -->
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="header">
+            <h1 id="page-title">All Books</h1>
+            <div id="stats">Loading...</div>
+        </div>
+
+        <div class="book-grid" id="book-grid">
+            <!-- Books will be injected here -->
+        </div>
+    </div>
+
+    <script>
+        let allBooks = {};
+        let currentTopic = 'All';
+        let currentStatusFilter = 'all'; // 'all', 'reading', 'read'
+
+        async function fetchBooks() {
+            try {
+                const response = await fetch('/api/books');
+                allBooks = await response.json();
+                renderTopics();
+                renderBooks(currentTopic);
+                updateStats();
+            } catch (error) {
+                console.error('Error fetching books:', error);
+            }
+        }
+
+        function filterByStatus(status) {
+            currentStatusFilter = status;
+            renderBooks(currentTopic);
+            updateStats(); // Re-render stats to show active filter
+        }
+
+        function renderTopics() {
+            const topicList = document.getElementById('topic-list');
+            topicList.innerHTML = '<button class="filter-btn active" onclick="setTopic(\'All\')">All Books</button>';
+
+            Object.keys(allBooks).sort().forEach(topic => {
+                const btn = document.createElement('button');
+                btn.className = `filter-btn ${topic === currentTopic ? 'active' : ''}`;
+                btn.textContent = topic;
+                btn.onclick = () => setTopic(topic);
+                topicList.appendChild(btn);
+            });
+        }
+
+        function setTopic(topic) {
+            currentTopic = topic;
+            document.getElementById('page-title').textContent = topic === 'All' ? 'All Books' : topic;
+
+            // Update active state
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.textContent === topic || (topic === 'All' && btn.textContent === 'All Books'));
+            });
+
+            renderBooks(topic);
+        }
+
+        function renderBooks(topic) {
+            const container = document.getElementById('book-grid');
+            container.innerHTML = '';
+            container.className = '';
+
+            let booksToShow = [];
+            if (topic === 'All') {
+                Object.values(allBooks).forEach(list => booksToShow.push(...list));
+            } else {
+                booksToShow = allBooks[topic] || [];
+            }
+
+            // Apply Status Filter
+            if (currentStatusFilter !== 'all') {
+                const targetStatus = currentStatusFilter === 'reading' ? 1 : 2;
+                booksToShow = booksToShow.filter(b => b.is_read === targetStatus);
+            }
+
+            // Group by Difficulty
+            const groups = { 'Easy': [], 'Medium': [], 'Hard': [], 'Others': [] };
+
+            booksToShow.forEach(book => {
+                const diff = book.difficulty;
+                if (groups[diff]) {
+                    groups[diff].push(book);
+                } else {
+                    groups['Others'].push(book);
+                }
+            });
+
+            // Render Sections
+            ['Easy', 'Medium', 'Hard', 'Others'].forEach(freq => {
+                const books = groups[freq];
+                if (books.length === 0) return;
+
+                const section = document.createElement('div');
+                section.className = 'difficulty-section';
+                section.innerHTML = `<h3 class="difficulty-title ${freq}">${freq} <span>(${books.length})</span></h3>`;
+
+                const grid = document.createElement('div');
+                grid.className = 'book-grid';
+
+                books.forEach(book => {
+                    const card = document.createElement('div');
+                    card.className = 'book-card';
+                    card.onclick = () => openBook(book.filename);
+
+                    let badgeClass = book.difficulty;
+                    if (book.difficulty.startsWith('Language')) badgeClass = 'Unknown';
+
+                    // Status Badge
+                    let statusBadge = '';
+                    if (book.is_read === 1) {
+                        statusBadge = '<span class="read-status reading">Reading</span>';
+                    } else if (book.is_read === 2) {
+                        statusBadge = '<span class="read-status read">Read</span>';
+                    }
+
+                    card.innerHTML = `
+                        <div class="badge ${badgeClass}">${book.difficulty}</div>
+                        ${statusBadge}
+                        <img class="book-cover" src="/api/cover/${encodeURIComponent(book.filename)}" onerror="this.src='https://via.placeholder.com/200x150?text=No+Cover'">
+                        <div class="book-info">
+                            <div class="book-title" title="${book.filename}">${book.filename}</div>
+                            <div class="meta">Path: ${book.path.split('/').slice(-2).join('/')}</div>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+
+                section.appendChild(grid);
+                container.appendChild(section);
+            });
+
+            if (booksToShow.length === 0) {
+                container.innerHTML = '<div style="padding:20px; color:#888;">No books found in this category.</div>';
+            }
+        }
+
+        async function openBook(filename) {
+            // Open in new tab and track progress
+            window.open(`/api/read/${encodeURIComponent(filename)}`, '_blank');
+
+            // Optimistically update UI
+            // In a real app we might re-fetch, but for now just wait for next poll
+            setTimeout(fetchBooks, 1000);
+        }
+
+        function updateStats() {
+            const stats = document.getElementById('stats');
+            let total = 0;
+            let readCount = 0;
+            let readingCount = 0;
+
+            Object.values(allBooks).forEach(list => {
+                total += list.length;
+                list.forEach(b => {
+                    if (b.is_read === 2) readCount++;
+                    if (b.is_read === 1) readingCount++;
+                });
+            });
+
+            // Helper to create clickable span
+            const createSpan = (text, status) => {
+                const isActive = currentStatusFilter === status;
+                return `<span class="stat-item ${isActive ? 'active' : ''}" onclick="filterByStatus('${status}')" style="cursor:pointer; margin: 0 5px; ${isActive ? 'text-decoration: underline; font-weight: bold;' : ''}">${text}</span>`;
+            };
+
+            stats.innerHTML =
+                createSpan(`Total: ${total}`, 'all') + ' | ' +
+                createSpan(`Reading: ${readingCount}`, 'reading') + ' | ' +
+                createSpan(`Read: ${readCount}`, 'read');
+        }
+
+        // Poll every 5 seconds for updates
+        setInterval(fetchBooks, 5000);
+        fetchBooks();
+    </script>
+</body>
+
+</html>

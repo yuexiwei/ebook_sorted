@@ -130,6 +130,97 @@ class BookClassifier:
         except Exception:
             return "Unknown"
 
+    def extract_cover_image(self, filepath):
+        """
+        Extracts the cover image. 
+        Returns bytes of the image or None if not found.
+        """
+        ext = os.path.splitext(filepath)[1].lower()
+        try:
+            if ext == '.pdf':
+                return self._extract_pdf_cover(filepath)
+            elif ext == '.epub':
+                return self._extract_epub_cover(filepath)
+        except Exception as e:
+            print(f"Cover extraction failed for {filepath}: {e}")
+        return None
+
+    def _extract_pdf_cover(self, filepath):
+        try:
+            doc = fitz.open(filepath)
+            # Load first page
+            page = doc.load_page(0)
+            pix = page.get_pixmap()
+            return pix.tobytes("png")
+        except Exception:
+            return None
+
+    def _extract_epub_cover(self, filepath):
+        try:
+            book = epub.read_epub(filepath)
+            # Try to get cover item
+            cover_item = None
+            
+            # Method 1: Metadata
+            if book.get_metadata('OPF', 'cover'):
+                cover_id = book.get_metadata('OPF', 'cover')[0][1].get('content')
+                cover_item = book.get_item_with_id(cover_id)
+            
+            # Method 2: Search items
+            if not cover_item:
+                for item in book.get_items():
+                    if item.get_type() == ebooklib.ITEM_IMAGE:
+                        if 'cover' in item.get_name().lower():
+                            cover_item = item
+                            break
+            
+            if cover_item:
+                return cover_item.get_content()
+        except Exception:
+            pass
+        return None
+
+    def process_single_file(self, filepath, output_dir, move_mode=False):
+        """
+        Process a single file: extract, classify, move/copy.
+        Returns a dict with metadata if successful, None otherwise.
+        """
+        filename = os.path.basename(filepath)
+        try:
+            # Extract
+            text = self.extract_text(filepath)
+            
+            # Classify
+            topic = self.determine_topic(filename, text)
+            difficulty = self.analyze_difficulty(text)
+            
+            # Destination
+            dest_folder = os.path.join(output_dir, topic, difficulty)
+            os.makedirs(dest_folder, exist_ok=True)
+            dest_path = os.path.join(dest_folder, filename)
+            
+            # Handle duplicates
+            if os.path.exists(dest_path):
+                base, ext = os.path.splitext(filename)
+                dest_path = os.path.join(dest_folder, f"{base}_duplicate{ext}")
+
+            # Action
+            if move_mode:
+                shutil.move(filepath, dest_path)
+            else:
+                shutil.copy2(filepath, dest_path)
+            
+            return {
+                "filename": filename,
+                "topic": topic,
+                "difficulty": difficulty,
+                "path": dest_path
+            }
+                
+        except Exception as e:
+            print(f"Error processing {filename}: {e}")
+            return None
+
     def process_directory(self, source_dir, output_dir, move_mode=False):
         files_to_process = []
         for root, dirs, files in os.walk(source_dir):
@@ -141,34 +232,4 @@ class BookClassifier:
         print(f"Found {len(files_to_process)} compatible files.")
         
         for filepath in tqdm(files_to_process, desc="Processing eBooks"):
-            filename = os.path.basename(filepath)
-            
-            try:
-                # Extract
-                text = self.extract_text(filepath)
-                
-                # Classify
-                topic = self.determine_topic(filename, text)
-                difficulty = self.analyze_difficulty(text)
-                
-                # Destination: Output/Topic/Difficulty/Filename
-                # If non-English, it might return "Language_ZH" as difficulty. 
-                # We can keep that structure: Output/Topic/Language_ZH/Filename
-                
-                dest_folder = os.path.join(output_dir, topic, difficulty)
-                os.makedirs(dest_folder, exist_ok=True)
-                dest_path = os.path.join(dest_folder, filename)
-                
-                # Handle potential duplicate filenames
-                if os.path.exists(dest_path):
-                    base, ext = os.path.splitext(filename)
-                    dest_path = os.path.join(dest_folder, f"{base}_duplicate{ext}")
-
-                # Action
-                if move_mode:
-                    shutil.move(filepath, dest_path)
-                else:
-                    shutil.copy2(filepath, dest_path)
-                    
-            except Exception as e:
-                print(f"Error processing {filename}: {e}")
+            self.process_single_file(filepath, output_dir, move_mode)

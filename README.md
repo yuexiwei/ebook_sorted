@@ -1,13 +1,20 @@
-# Ebook Sorter
+# Ebook Management System (v1.0.0)
 
-A Python CLI tool designed to organize your ebook collection (PDF, EPUB, MOBI) by **Topic** and **Difficulty**.
+A powerful, automated ebook organizer that categorizes your library by **Topic** and **Difficulty**. Now features a modern **Web Dashboard** for real-time management and reading progress tracking.
 
 ## Features
 
-- **Topic Classification**: Automatically sorts books into categories like `Python`, `Go`, `DevOps`, `Data_AI`, `Database`, etc., based on filenames and content analysis.
-- **Difficulty Scoring**: Uses the **Flesch-Kincaid Grade Level** to classify books as `Easy`, `Medium`, or `Hard`.
-- **Language Detection**: Identifies non-English books and sorts them separately (e.g., `Topic/Language_ZH`).
-- **Safe Operation**: Default mode **COPIES** files to prevent data loss. Experimental `--move` flag available.
+### 🖥️ Web Dashboard
+- **Visual Library**: Browse books with automatically extracted covers.
+- **Smart Grouping**: Books are organized by Topic (e.g., Python, Go) and Difficulty (Easy, Medium, Hard).
+- **Real-Time Updates**: Just drop a file into the source folder, and watch it appear instantly.
+- **Reading Tracking**: Click a book to read. The system tracks your progress (Unread -> Reading -> Read).
+- **Filtering**: Filter your view by reading status.
+
+### 🤖 Automation Core
+- **Topic Classification**: Uses filename keywords and content analysis.
+- **Difficulty Scoring**: Flesch-Kincaid Grade Level analysis.
+- **File Watcher**: Powered by `watchdog` to monitor filesystem events.
 
 ## Installation
 
@@ -30,32 +37,27 @@ A Python CLI tool designed to organize your ebook collection (PDF, EPUB, MOBI) b
 
 ## Usage
 
-Basic usage (Copies files):
+### 🚀 Web Server (Recommended)
+Start the web dashboard and background file watcher:
 ```bash
-python main.py /path/to/source_directory /path/to/output_directory
+python web_app.py
+```
+- Open **http://localhost:8000** in your browser.
+- Drop PDF/EPUB files into the `ebook_random` folder.
+- They will be automatically moved to `ebook_sorted` and appear on the dashboard.
+
+### 💻 CLI Tool
+Legacy command-line usage is still supported:
+```bash
+python main.py /path/to/source /path/to/output --move
 ```
 
-Move files (Delete from source):
-```bash
-python main.py /path/to/source_directory /path/to/output_directory --move
-```
-
-## How It Works
-
-1.  **Scanning**: Recursively finds all `.pdf`, `.epub`, and `.mobi` files in the source directory.
-2.  **Text Extraction**: Extracts text from the first few pages of each book.
-3.  **Topic Detection**: Checks for keywords in the filename first, then scans the extracted text for topic-specific terminology.
-4.  **Difficulty Analysis**: Calculates the readability score of the text.
-5.  **Organization**: Moves or copies the file to `Output_Dir/<Topic>/<Difficulty>/<Filename>`.
-
-## Dependencies
-
-- `PyMuPDF` (fitz): PDF text extraction
-- `EbookLib` & `BeautifulSoup4`: EPUB parsing
-- `textstat`: Readability scoring
-- `langdetect`: Language identification
-- `tqdm`: Progress bars
+## Project Structure
+- `web_app.py`: FastAPI backend & background watcher.
+- `sorter.py`: Core logic for text extraction and classification.
+- `database.py`: SQLite models (stores metadata & reading progress).
+- `templates/`: HTML frontend.
+- `static/`: CSS and cached cover images.
 
 ## License
-
 MIT

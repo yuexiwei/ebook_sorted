@@ -4,3 +4,9 @@ BeautifulSoup4==4.13.3
 textstat==0.7.4
 langdetect==1.0.9
 tqdm==4.67.1
+fastapi
+uvicorn
+watchdog
+sqlalchemy
+python-multipart
+jinja2
